@@ -6,19 +6,20 @@ import {
   BookmarkCheck,
   Building2,
   Calendar,
+  Check,
   Clock,
+  Copy,
   Mail,
   MapPin,
   Phone,
   Search,
+  Share2,
   Users,
 } from 'lucide-react';
 import {
   LEMBAGA_DAN_BANOM,
   ORG_INFO,
-  PROGRAM_KERJA,
   PageRoute,
-  RANTING_LIST,
   STRUKTUR_JENJANG,
   UNSUR_KEPENGURUSAN,
 } from '../data/mwcnuData';
@@ -26,6 +27,16 @@ import { useMwcNu } from '../context/MwcNuContext';
 import { AspirasiForm } from './AspirasiForm';
 import { MwcNuEmblem } from './MwcNuEmblem';
 import { OrgMap } from './OrgMap';
+
+function getPengurusInitials(nama: string): string {
+  const cleaned = nama
+    .replace(/\b(KH|H|Hj|Ust|Dr|Drs|M\.Pd|S\.Pd\.I|S\.Pd|S\.E|S\.Kom|Al-Hafidz|Al-Bantani)\.?\b/gi, '')
+    .trim();
+  const words = (cleaned || nama).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'NU';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
 
 interface MwcNuPagesProps {
   route: PageRoute;
@@ -59,7 +70,7 @@ const Breadcrumb: React.FC<{ items: { label: string; route?: PageRoute }[]; navi
 );
 
 export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
-  const { news, agenda } = useMwcNu();
+  const { news, agenda, pengurus, ranting, programs } = useMwcNu();
   // Program Kerja state
   const [selectedBidang, setSelectedBidang] = useState<string>(
     route.page === 'program' && route.bidang ? route.bidang : 'semua'
@@ -67,12 +78,13 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
   // Lembaga & Banom filter
   const [unitFilter, setUnitFilter] = useState<'Semua' | 'Lembaga' | 'Banom'>('Semua');
   const [rantingQuery, setRantingQuery] = useState('');
-  // Warta filter + bookmarks
+  // Warta filter + bookmarks + share link feedback
   const [wartaKat, setWartaKat] = useState<string>(
     route.page === 'warta' && route.kategori ? route.kategori : 'Semua'
   );
   const [wartaSearch, setWartaSearch] = useState('');
   const [bookmarks, setBookmarks] = useState<string[]>([]);
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   // Agenda filter
   const [agendaFilter, setAgendaFilter] = useState<string>('Semua');
 
@@ -265,6 +277,7 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
 
         <div className="space-y-8">
           {UNSUR_KEPENGURUSAN.map((unsur) => {
+            const members = pengurus.filter((p) => p.unsur === unsur.id);
             const isSyuriyah = unsur.id === 'syuriyah';
             const isTanfidziyah = unsur.id === 'tanfidziyah';
             const headerBg = isSyuriyah
@@ -272,6 +285,9 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
               : isTanfidziyah
                 ? 'bg-[var(--lantern-deep)] text-white'
                 : 'bg-[var(--surface)] text-[var(--super-deep)] border-b border-[var(--line)]';
+            const avatarTone = isSyuriyah
+              ? 'bg-[var(--super-soft)] text-[var(--super-deep)] border-[var(--super-royal)]/25'
+              : 'bg-[var(--lantern-soft)] text-[var(--lantern-deep)] border-[var(--lantern)]/25';
 
             return (
               <section key={unsur.id} className="rounded-[6px] border border-[var(--line)] bg-white overflow-hidden">
@@ -285,11 +301,11 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
                     </span>
                   </div>
                   <span className={`text-[0.76rem] font-semibold uppercase tracking-[0.1em] ${isSyuriyah ? 'text-blue-300' : isTanfidziyah ? 'text-emerald-300' : 'text-[var(--lantern)]'}`}>
-                    {unsur.anggota.length} Personel
+                    {members.length} Personel
                   </span>
                 </div>
 
-                <div className="p-6 grid grid-cols-1 lg:grid-cols-[1fr_1.5fr] gap-6">
+                <div className="p-6 grid grid-cols-1 lg:grid-cols-[0.85fr_1.65fr] gap-6">
                   <div>
                     <h3 className="m-0 mb-2.5 text-[0.82rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-soft)]">
                       Tugas Pokok Unsur
@@ -301,24 +317,49 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
                     </ul>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {unsur.anggota.map((org) => (
-                      <div
-                        key={`${unsur.id}-${org.jabatan}-${org.nama}`}
-                        className="p-4 rounded-[4px] border border-[var(--line)] bg-[var(--surface)]"
-                      >
-                        <span className="block text-[0.74rem] font-semibold uppercase tracking-[0.08em] text-[var(--lantern)]">
-                          {org.jabatan}
-                        </span>
-                        <strong className="block mt-1 text-[0.96rem] text-[var(--super-deep)] leading-snug">
-                          {org.nama}
-                        </strong>
-                        <span className="block mt-0.5 text-[0.8rem] text-[var(--ink-soft)]">
-                          {org.keterangan}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  {members.length === 0 ? (
+                    <div className="p-6 rounded-[4px] border border-dashed border-[var(--line-strong)] bg-[var(--surface)] text-[0.88rem] text-[var(--ink-soft)] text-center flex items-center justify-center">
+                      Belum ada data personel pada unsur ini.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      {members.map((org) => (
+                        <div
+                          key={org.id}
+                          className="p-4 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] flex items-start gap-3.5"
+                        >
+                          {org.foto ? (
+                            <img
+                              src={org.foto}
+                              alt={org.nama}
+                              referrerPolicy="no-referrer"
+                              className="w-16 h-16 rounded-[6px] object-cover border border-[var(--line-strong)] shrink-0 bg-white"
+                            />
+                          ) : (
+                            <div
+                              aria-hidden="true"
+                              className={`w-16 h-16 rounded-[6px] border shrink-0 flex items-center justify-center font-[family-name:var(--font-serif)] text-[1.15rem] font-semibold ${avatarTone}`}
+                            >
+                              {getPengurusInitials(org.nama)}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <span className="block text-[0.72rem] font-semibold uppercase tracking-[0.08em] text-[var(--lantern)]">
+                              {org.jabatan}
+                            </span>
+                            <strong className="block mt-0.5 text-[0.96rem] text-[var(--super-deep)] leading-snug">
+                              {org.nama}
+                            </strong>
+                            {org.keterangan && (
+                              <span className="block mt-0.5 text-[0.8rem] text-[var(--ink-soft)] leading-snug">
+                                {org.keterangan}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </section>
             );
@@ -328,12 +369,12 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
     );
   }
 
-  /* ───────────────── PROGRAM KERJA (5 BIDANG) ───────────────── */
+  /* ───────────────── PROGRAM KERJA (DINAMIS) ───────────────── */
   if (route.page === 'program') {
     const visiblePrograms =
       selectedBidang === 'semua'
-        ? PROGRAM_KERJA
-        : PROGRAM_KERJA.filter((p) => p.id === selectedBidang);
+        ? programs
+        : programs.filter((p) => p.id === selectedBidang);
 
     return (
       <div className="nu-container py-10 md:py-14 nu-fade-slide">
@@ -347,7 +388,7 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
             Arah Khidmat {ORG_INFO.masaKhidmat}
           </p>
           <h1 className="m-0 font-[family-name:var(--font-serif)] text-[clamp(1.9rem,3vw,2.5rem)] font-normal leading-tight text-[var(--super-deep)]">
-            5 Bidang Program Kerja MWC NU Caringin
+            {programs.length} Bidang Program Kerja MWC NU Caringin
           </h1>
           <p className="mt-3 m-0 text-[0.98rem] text-[var(--ink-soft)] leading-relaxed">
             Program kerja disusun per masa khidmat lima tahunan lalu diturunkan ke rencana kerja tahunan serta dievaluasi secara berkala melalui rapat pleno dan musyawarah kerja.
@@ -367,9 +408,9 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
                 : 'bg-white border-[var(--line)] text-[var(--ink)] hover:border-[var(--super-royal)]'
             }`}
           >
-            Semua Bidang (5)
+            Semua Bidang ({programs.length})
           </button>
-          {PROGRAM_KERJA.map((bid) => (
+          {programs.map((bid) => (
             <button
               key={bid.id}
               type="button"
@@ -445,9 +486,10 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
         ? LEMBAGA_DAN_BANOM
         : LEMBAGA_DAN_BANOM.filter((u) => u.jenis === unitFilter);
 
-    const filteredRanting = RANTING_LIST.filter((r) =>
-      r.nama.toLowerCase().includes(rantingQuery.trim().toLowerCase())
-    );
+    const filteredRanting = ranting.filter((r) => {
+      const q = rantingQuery.trim().toLowerCase();
+      return !q || r.nama.toLowerCase().includes(q) || (r.ketua || '').toLowerCase().includes(q);
+    });
 
     return (
       <div className="nu-container py-10 md:py-14 nu-fade-slide">
@@ -464,7 +506,7 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
             Lembaga, Badan Otonom &amp; PRNU
           </h1>
           <p className="mt-3 m-0 text-[0.98rem] text-[var(--ink-soft)] leading-relaxed">
-            MWC NU Caringin menyelaraskan peran perangkat kelembagaan teknis (Lembaga), organisasi sayap (Banom), serta 12 Pengurus Ranting NU (PRNU) di seluruh desa Kecamatan Caringin.
+            MWC NU Caringin menyelaraskan peran perangkat kelembagaan teknis (Lembaga), organisasi sayap (Banom), serta {ranting.length} Pengurus Ranting NU (PRNU) di seluruh desa Kecamatan Caringin.
           </p>
         </div>
 
@@ -520,7 +562,7 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
             <div>
               <h2 className="nu-section-title m-0">Pengurus Ranting NU (PRNU)</h2>
               <p className="m-0 mt-2 text-[0.9rem] text-[var(--ink-soft)]">
-                Daftar 12 Pengurus Ranting tingkat desa di wilayah koordinasi MWC NU Caringin.
+                Daftar {ranting.length} Pengurus Ranting tingkat desa di wilayah koordinasi MWC NU Caringin.
               </p>
             </div>
             <div className="relative w-full sm:w-[270px]">
@@ -529,7 +571,7 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
                 type="search"
                 value={rantingQuery}
                 onChange={(e) => setRantingQuery(e.target.value)}
-                placeholder="Cari nama desa / ranting..."
+                placeholder="Cari desa atau ketua ranting..."
                 className="w-full h-[40px] pl-9 pr-3 rounded-[4px] border border-[var(--line-strong)] bg-white text-[0.88rem]"
               />
             </div>
@@ -537,11 +579,12 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
 
           <div className="rounded-[6px] border border-[var(--line)] bg-white overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[540px] border-collapse text-[0.9rem]">
+              <table className="w-full min-w-[620px] border-collapse text-[0.9rem]">
                 <thead>
                   <tr className="bg-[var(--surface)] border-b border-[var(--line)] text-left text-[var(--super-deep)]">
                     <th className="py-3 px-4 font-semibold w-[56px]">No</th>
                     <th className="py-3 px-4 font-semibold">Nama Pengurus Ranting</th>
+                    <th className="py-3 px-4 font-semibold">Ketua Tanfidziyah</th>
                     <th className="py-3 px-4 font-semibold">Jadwal Pengajian Rutin</th>
                     <th className="py-3 px-4 font-semibold">Status</th>
                   </tr>
@@ -549,16 +592,17 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
                 <tbody className="divide-y divide-[var(--line)]">
                   {filteredRanting.length > 0 ? (
                     filteredRanting.map((r, i) => (
-                      <tr key={r.nama} className="hover:bg-[var(--lantern-soft)]/50 transition-colors">
+                      <tr key={r.id} className="hover:bg-[var(--lantern-soft)]/50 transition-colors">
                         <td className="py-3 px-4 text-[var(--ink-soft)] tabular-nums">{String(i + 1).padStart(2, '0')}</td>
                         <td className="py-3 px-4 font-semibold text-[var(--super-deep)]">{r.nama}</td>
+                        <td className="py-3 px-4 text-[var(--ink)]">{r.ketua || <span className="text-[var(--ink-soft)]">—</span>}</td>
                         <td className="py-3 px-4 text-[var(--ink)]">{r.jadwal}</td>
                         <td className="py-3 px-4 text-[var(--lantern)] font-medium">{r.status}</td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={4} className="py-6 px-4 text-center text-[var(--ink-soft)]">
+                      <td colSpan={5} className="py-6 px-4 text-center text-[var(--ink-soft)]">
                         Tidak ditemukan ranting dengan kata kunci tersebut.
                       </td>
                     </tr>
@@ -577,6 +621,26 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
     const item = news.find((w) => w.slug === route.slug) || news[0];
     const saved = bookmarks.includes(String(item.id));
     const others = news.filter((w) => String(w.id) !== String(item.id)).slice(0, 3);
+    const shareUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}#/warta/${encodeURIComponent(item.slug)}`
+        : `#/warta/${encodeURIComponent(item.slug)}`;
+    const waShareHref = `https://wa.me/?text=${encodeURIComponent(
+      `${item.judul}\n\n${item.ringkasan}\n\nBaca selengkapnya:\n${shareUrl}`
+    )}`;
+    const isCopied = copiedSlug === item.slug;
+
+    const handleCopyLink = async () => {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setCopiedSlug(item.slug);
+        window.setTimeout(() => {
+          setCopiedSlug((curr) => (curr === item.slug ? null : curr));
+        }, 2500);
+      } catch {
+        // Fallback senyap jika clipboard tidak diizinkan browser
+      }
+    };
 
     return (
       <div className="nu-container py-10 md:py-14 nu-fade-slide">
@@ -603,7 +667,43 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
               {item.judul}
             </h1>
 
-            <div className="mt-5 mb-6 rounded-[6px] overflow-hidden border border-[var(--line)] aspect-[16/9] bg-[var(--super-deep)]">
+            <div className="mt-4 mb-5 flex flex-wrap items-center gap-2.5">
+              <a
+                href={waShareHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-[4px] bg-[#047857] hover:bg-[#043927] text-white text-[0.84rem] font-semibold no-underline transition-colors"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Bagikan ke WhatsApp</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => void handleCopyLink()}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[4px] border text-[0.84rem] font-semibold cursor-pointer transition-colors ${
+                  isCopied
+                    ? 'bg-[var(--lantern-soft)] border-[var(--lantern)] text-[var(--lantern-deep)]'
+                    : 'bg-white border-[var(--line-strong)] text-[var(--ink)] hover:border-[var(--super-royal)]'
+                }`}
+              >
+                {isCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                <span>{isCopied ? 'Tautan Tersalin' : 'Salin Tautan'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleBookmark(item.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[4px] border text-[0.84rem] font-semibold cursor-pointer transition-colors ${
+                  saved
+                    ? 'bg-[var(--super-soft)] border-[var(--super-royal)] text-[var(--super-deep)]'
+                    : 'bg-white border-[var(--line-strong)] text-[var(--ink)] hover:border-[var(--lantern)]'
+                }`}
+              >
+                {saved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+                <span>{saved ? 'Tersimpan' : 'Simpan'}</span>
+              </button>
+            </div>
+
+            <div className="mb-6 rounded-[6px] overflow-hidden border border-[var(--line)] aspect-[16/9] bg-[var(--super-deep)]">
               <img src={item.gambar} alt={item.judul} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
             </div>
 
@@ -623,18 +723,25 @@ export const MwcNuPages: React.FC<MwcNuPagesProps> = ({ route, navigate }) => {
                 <span>Kembali ke Daftar Warta</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => toggleBookmark(item.id)}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-[4px] border text-[0.84rem] font-semibold cursor-pointer transition-colors ${
-                  saved
-                    ? 'bg-[var(--lantern-soft)] border-[var(--lantern)] text-[var(--lantern-deep)]'
-                    : 'bg-white border-[var(--line-strong)] text-[var(--ink)] hover:border-[var(--lantern)]'
-                }`}
-              >
-                {saved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
-                <span>{saved ? 'Tersimpan' : 'Simpan Bacaan'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href={waShareHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-[4px] bg-[#047857] hover:bg-[#043927] text-white text-[0.84rem] font-semibold no-underline transition-colors"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Bagikan WhatsApp</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLink()}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[4px] border border-[var(--line-strong)] bg-white hover:border-[var(--super-royal)] text-[var(--ink)] text-[0.84rem] font-semibold cursor-pointer transition-colors"
+                >
+                  {isCopied ? <Check className="w-4 h-4 text-[var(--lantern)]" /> : <Copy className="w-4 h-4" />}
+                  <span>{isCopied ? 'Tersalin' : 'Salin Tautan'}</span>
+                </button>
+              </div>
             </div>
           </article>
 

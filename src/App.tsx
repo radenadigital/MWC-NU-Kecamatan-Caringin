@@ -24,11 +24,72 @@ import { useMwcNu } from './context/MwcNuContext';
 import {
   LEMBAGA_DAN_BANOM,
   ORG_INFO,
-  PROGRAM_KERJA,
   PageRoute,
   STRUKTUR_JENJANG,
   UNSUR_KEPENGURUSAN,
 } from './data/mwcnuData';
+
+function routeToHash(route: PageRoute): string {
+  switch (route.page) {
+    case 'beranda':
+      return '#/';
+    case 'profil':
+      return '#/profil';
+    case 'struktur':
+      return '#/struktur';
+    case 'program':
+      return route.bidang ? `#/program/${encodeURIComponent(route.bidang)}` : '#/program';
+    case 'lembaga':
+      return '#/lembaga';
+    case 'warta':
+      return route.kategori ? `#/warta?kategori=${encodeURIComponent(route.kategori)}` : '#/warta';
+    case 'detail-warta':
+      return `#/warta/${encodeURIComponent(route.slug)}`;
+    case 'agenda':
+      return '#/agenda';
+    case 'kontak':
+      return '#/kontak';
+    case 'admin':
+      return '#/admin';
+    default:
+      return '#/';
+  }
+}
+
+function parseHashToRoute(rawHash: string): PageRoute {
+  const cleaned = rawHash.replace(/^#\/?/, '').trim();
+  if (!cleaned) return { page: 'beranda' };
+
+  const [pathPart, queryPart] = cleaned.split('?');
+  const segments = pathPart
+    .split('/')
+    .map((s) => {
+      try {
+        return decodeURIComponent(s);
+      } catch {
+        return s;
+      }
+    })
+    .filter(Boolean);
+
+  if (segments.length === 0) return { page: 'beranda' };
+  const [first, second] = segments;
+
+  if (first === 'profil') return { page: 'profil' };
+  if (first === 'struktur') return { page: 'struktur' };
+  if (first === 'program') return second ? { page: 'program', bidang: second } : { page: 'program' };
+  if (first === 'lembaga') return { page: 'lembaga' };
+  if (first === 'agenda') return { page: 'agenda' };
+  if (first === 'kontak') return { page: 'kontak' };
+  if (first === 'admin') return { page: 'admin' };
+  if (first === 'warta') {
+    if (second) return { page: 'detail-warta', slug: second };
+    const params = new URLSearchParams(queryPart || '');
+    const kategori = params.get('kategori') || undefined;
+    return kategori ? { page: 'warta', kategori } : { page: 'warta' };
+  }
+  return { page: 'beranda' };
+}
 
 const NAV_ITEMS: { label: string; route: PageRoute; matchPages: PageRoute['page'][] }[] = [
   { label: 'Beranda', route: { page: 'beranda' }, matchPages: ['beranda'] },
@@ -41,8 +102,10 @@ const NAV_ITEMS: { label: string; route: PageRoute; matchPages: PageRoute['page'
 const BIDANG_ICONS = [Network, BookOpen, Building2, HeartHandshake, Megaphone];
 
 export default function App() {
-  const { news, agenda, isAdmin } = useMwcNu();
-  const [route, setRoute] = useState<PageRoute>({ page: 'beranda' });
+  const { news, agenda, ranting, programs, isAdmin } = useMwcNu();
+  const [route, setRoute] = useState<PageRoute>(() =>
+    typeof window !== 'undefined' ? parseHashToRoute(window.location.hash) : { page: 'beranda' }
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [showTop, setShowTop] = useState(false);
@@ -54,8 +117,23 @@ export default function App() {
   const navigate = (next: PageRoute) => {
     setRoute(next);
     setDrawerOpen(false);
+    if (typeof window !== 'undefined') {
+      const nextHash = routeToHash(next);
+      if (window.location.hash !== nextHash) {
+        window.location.hash = nextHash;
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setRoute(parseHashToRoute(window.location.hash));
+      setDrawerOpen(false);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => {
@@ -337,7 +415,7 @@ export default function App() {
                         </div>
                         <div className="flex items-center justify-between gap-2">
                           <dt className="text-slate-300">Pengurus Ranting</dt>
-                          <dd className="m-0 font-semibold text-white tabular-nums">12 PRNU Desa</dd>
+                          <dd className="m-0 font-semibold text-white tabular-nums">{ranting.length} PRNU Desa</dd>
                         </div>
                         <div className="flex items-center justify-between gap-2">
                           <dt className="text-slate-300">Lembaga &amp; Banom</dt>
@@ -345,7 +423,7 @@ export default function App() {
                         </div>
                         <div className="flex items-center justify-between gap-2">
                           <dt className="text-slate-300">Bidang Program</dt>
-                          <dd className="m-0 font-semibold text-blue-200 tabular-nums">5 Bidang Prioritas</dd>
+                          <dd className="m-0 font-semibold text-blue-200 tabular-nums">{programs.length} Bidang Prioritas</dd>
                         </div>
                       </dl>
                     </div>
@@ -409,7 +487,7 @@ export default function App() {
               <div className="nu-container">
                 <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
                   <div className="max-w-2xl">
-                    <h2 className="nu-section-title m-0 border-0 pb-2">5 Bidang Program Kerja</h2>
+                    <h2 className="nu-section-title m-0 border-0 pb-2">{programs.length} Bidang Program Kerja</h2>
                     <p className="m-0 text-[0.95rem] text-[var(--ink-soft)]">
                       Turunan masa khidmat {ORG_INFO.masaKhidmat} yang dijalankan bersama seluruh ranting, lembaga, dan badan otonom.
                     </p>
@@ -425,8 +503,8 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {PROGRAM_KERJA.map((bid, i) => {
-                    const Icon = BIDANG_ICONS[i] || Network;
+                  {programs.map((bid, i) => {
+                    const Icon = BIDANG_ICONS[i % BIDANG_ICONS.length] || Network;
                     const isGreen = i % 2 === 0;
                     return (
                       <button
@@ -644,7 +722,7 @@ export default function App() {
                     Sinergi Gerakan Umat
                   </span>
                   <h2 className="nu-section-title nu-section-title-light">
-                    Lembaga, Badan Otonom &amp; 12 PRNU
+                    Lembaga, Badan Otonom &amp; {ranting.length} PRNU
                   </h2>
                   <p className="m-0 text-[0.96rem] text-slate-200 leading-relaxed max-w-2xl">
                     Seluruh gerak dakwah, pendidikan, sosial, dan kebangsaan di Kecamatan Caringin diselaraskan bersama LP Ma’arif, LAZISNU, LDNU, LBMNU, Muslimat NU, GP Ansor &amp; Banser, Fatayat NU, IPNU-IPPNU, serta Pagar Nusa.

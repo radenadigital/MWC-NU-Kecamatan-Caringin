@@ -86,9 +86,9 @@
         },
         "gambar": {
           "type": "string",
-          "description": "Image path or HTTPS URL for the cover photo.",
+          "description": "Image path, HTTPS URL, or compressed JPEG/PNG/WebP data URL (max 240k chars).",
           "minLength": 1,
-          "maxLength": 600
+          "maxLength": 240000
         },
         "headline": {
           "type": "boolean",
@@ -307,6 +307,59 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PengurusMember": {
+      "title": "PengurusMember",
+      "description": "Organizational board member of MWC NU Caringin with full name, role, element, and optional portrait photo.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "jabatan": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "unsur": { "type": "string", "enum": ["mustasyar", "syuriyah", "awan", "tanfidziyah"] },
+        "keterangan": { "type": "string", "maxLength": 180 },
+        "foto": { "type": "string", "maxLength": 240000 },
+        "urutan": { "type": "integer" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama", "jabatan", "unsur", "keterangan", "foto", "urutan", "authorUid", "createdAt", "updatedAt"]
+    },
+    "RantingItem": {
+      "title": "RantingItem",
+      "description": "PRNU village branch directory entry under MWC NU Caringin.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "ketua": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "jadwal": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "urutan": { "type": "integer" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama", "ketua", "status", "jadwal", "urutan", "authorUid", "createdAt", "updatedAt"]
+    },
+    "ProgramItem": {
+      "title": "ProgramItem",
+      "description": "Editable work program pillar managed by MWC NU Caringin admins.",
+      "type": "object",
+      "properties": {
+        "kode": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-z0-9\\-]+$" },
+        "nomor": { "type": "string", "minLength": 1, "maxLength": 6 },
+        "nama": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "singkat": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "deskripsi": { "type": "string", "minLength": 5, "maxLength": 700 },
+        "gambar": { "type": "string", "minLength": 1, "maxLength": 240000 },
+        "sasaran": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "poin": { "type": "array", "description": "Encoded activity lines: Judul || Uraian || Target (max 15)." },
+        "urutan": { "type": "integer" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kode", "nomor", "nama", "singkat", "deskripsi", "gambar", "sasaran", "poin", "urutan", "authorUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -325,6 +378,18 @@
     "/mwcnu_aspirasi/{aspirasiId}": {
       "schema": { "$ref": "#/entities/AspirasiMessage" },
       "description": "Publicly submittable aspirasi inbox containing PII; strictly readable, updatable, and deletable by admins only."
+    },
+    "/mwcnu_pengurus/{pengurusId}": {
+      "schema": { "$ref": "#/entities/PengurusMember" },
+      "description": "Publicly readable organizational board members with photos; admin-only writes."
+    },
+    "/mwcnu_ranting/{rantingId}": {
+      "schema": { "$ref": "#/entities/RantingItem" },
+      "description": "Publicly readable PRNU village branch directory; admin-only writes."
+    },
+    "/mwcnu_program/{programId}": {
+      "schema": { "$ref": "#/entities/ProgramItem" },
+      "description": "Publicly readable MWC NU work programs; admin-only writes."
     }
   }
 }

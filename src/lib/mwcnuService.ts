@@ -27,6 +27,10 @@ import {
   IMG_KAJIAN_KITAB,
   IMG_PENDIDIKAN_MADRASAH,
   IMG_SOSIAL_BAKSOS,
+  PROGRAM_KERJA,
+  ProgramBidang,
+  RANTING_LIST,
+  UNSUR_KEPENGURUSAN,
   WARTA_LIST,
   WartaItem,
 } from '../data/mwcnuData';
@@ -47,6 +51,9 @@ export const COLL_ADMINS = 'admins';
 export const COLL_NEWS = 'mwcnu_news';
 export const COLL_AGENDA = 'mwcnu_agenda';
 export const COLL_ASPIRASI = 'mwcnu_aspirasi';
+export const COLL_PENGURUS = 'mwcnu_pengurus';
+export const COLL_RANTING = 'mwcnu_ranting';
+export const COLL_PROGRAM = 'mwcnu_program';
 
 export const ASPIRASI_TOPIK_LIST = [
   'Usulan Program & Kegiatan',
@@ -101,6 +108,55 @@ export interface AspirasiRecord {
   updatedAt?: Timestamp | null;
 }
 
+export type PengurusUnsurId = 'mustasyar' | 'syuriyah' | 'awan' | 'tanfidziyah';
+
+export interface PengurusRecord {
+  id: string;
+  nama: string;
+  jabatan: string;
+  unsur: PengurusUnsurId;
+  keterangan: string;
+  foto: string;
+  urutan: number;
+  authorUid: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface RantingRecord {
+  id: string;
+  nama: string;
+  ketua: string;
+  status: string;
+  jadwal: string;
+  urutan: number;
+  authorUid: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface ProgramKegiatanItem {
+  judul: string;
+  uraian: string;
+  target: string;
+}
+
+export interface ProgramRecord {
+  id: string;
+  kode: string;
+  nomor: string;
+  nama: string;
+  singkat: string;
+  deskripsi: string;
+  gambar: string;
+  sasaran: string;
+  poin: string[];
+  urutan: number;
+  authorUid: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
 /** Generate clean safe Firestore doc ID and slug. */
 export function makeSlug(text: string): string {
   const cleaned = text
@@ -122,12 +178,54 @@ export function makeSafeDocId(prefix: string): string {
 
 export function isValidImageUrl(val: string): boolean {
   const trimmed = val.trim();
-  if (!trimmed || trimmed.length > 600) return false;
+  if (!trimmed || trimmed.length > 240000) return false;
   return (
     /^https:\/\/.+/.test(trimmed) ||
     /^\/src\/assets\/images\/[a-zA-Z0-9_\-.]+$/.test(trimmed) ||
-    /^\/assets\/[a-zA-Z0-9_\-.]+$/.test(trimmed)
+    /^\/assets\/[a-zA-Z0-9_\-.]+$/.test(trimmed) ||
+    /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)
   );
+}
+
+export function encodeProgramPoin(items: ProgramKegiatanItem[]): string[] {
+  return items
+    .map((item) => {
+      const judul = item.judul.trim();
+      const uraian = item.uraian.trim();
+      const target = item.target.trim();
+      if (!judul && !uraian) return '';
+      return [judul || 'Kegiatan', uraian || '-', target || 'Berkelanjutan']
+        .join(' || ')
+        .slice(0, 600);
+    })
+    .filter(Boolean)
+    .slice(0, 15);
+}
+
+export function decodeProgramPoin(poin: string[]): ProgramKegiatanItem[] {
+  return (poin || [])
+    .map((raw) => {
+      const parts = String(raw).split(' || ');
+      return {
+        judul: (parts[0] || '').trim(),
+        uraian: (parts[1] || '').trim(),
+        target: (parts[2] || '').trim(),
+      };
+    })
+    .filter((it) => it.judul || it.uraian);
+}
+
+export function programRecordToBidang(rec: ProgramRecord): ProgramBidang {
+  return {
+    id: rec.kode,
+    nomor: rec.nomor,
+    nama: rec.nama,
+    singkat: rec.singkat,
+    deskripsi: rec.deskripsi,
+    gambar: mapNewsImage(rec.gambar),
+    sasaran: rec.sasaran,
+    kegiatan: decodeProgramPoin(rec.poin),
+  };
 }
 
 // ─── Admin Roster ────────────────────────────────────────────────────────────
@@ -281,7 +379,7 @@ export async function saveNewsArticle(
   const slug = makeSlug(input.slug?.trim() || judul);
   const gambar = input.gambar.trim();
   if (!isValidImageUrl(gambar)) {
-    throw new Error('URL foto harus diawali https:// atau memilih gambar bawaan.');
+    throw new Error('Foto harus berupa upload gambar yang valid, URL https://, atau gambar bawaan.');
   }
 
   const payload = {
@@ -546,5 +644,341 @@ export async function seedInitialMwcNuDatabase(authorUid: string): Promise<{
     return { newsAdded, agendaAdded };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${COLL_NEWS}|${COLL_AGENDA}`);
+  }
+}
+
+// ─── Pengurus (mwcnu_pengurus) ───────────────────────────────────────────────
+
+export async function fetchPengurusList(): Promise<PengurusRecord[]> {
+  try {
+    const q = query(collection(db, COLL_PENGURUS), limit(80));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => {
+      const data = d.data() as Omit<PengurusRecord, 'id'>;
+      return {
+        id: d.id,
+        ...data,
+        foto: data.foto ? mapNewsImage(data.foto) : '',
+      };
+    });
+    items.sort((a, b) => (a.urutan ?? 0) - (b.urutan ?? 0) || a.nama.localeCompare(b.nama));
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, COLL_PENGURUS);
+  }
+}
+
+export interface SavePengurusInput {
+  id?: string;
+  nama: string;
+  jabatan: string;
+  unsur: PengurusUnsurId;
+  keterangan: string;
+  foto: string;
+  urutan: number;
+}
+
+export async function savePengurusMember(
+  input: SavePengurusInput,
+  authorUid: string
+): Promise<string> {
+  const foto = input.foto.trim();
+  if (foto && !isValidImageUrl(foto)) {
+    throw new Error('Foto pengurus tidak valid. Gunakan upload foto atau tautan https://.');
+  }
+  const urutan = Math.max(0, Math.min(999, Math.round(Number(input.urutan) || 0)));
+  const payload = {
+    nama: input.nama.trim().slice(0, 120),
+    jabatan: input.jabatan.trim().slice(0, 100),
+    unsur: input.unsur,
+    keterangan: input.keterangan.trim().slice(0, 180),
+    foto,
+    urutan,
+  };
+
+  if (input.id) {
+    const path = `${COLL_PENGURUS}/${input.id}`;
+    try {
+      await updateDoc(doc(db, COLL_PENGURUS, input.id), {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+      return input.id;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  } else {
+    const newId = makeSafeDocId('pengurus');
+    const path = `${COLL_PENGURUS}/${newId}`;
+    try {
+      await setDoc(doc(db, COLL_PENGURUS, newId), {
+        ...payload,
+        authorUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return newId;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+}
+
+export async function deletePengurusMember(id: string): Promise<void> {
+  const path = `${COLL_PENGURUS}/${id}`;
+  try {
+    await deleteDoc(doc(db, COLL_PENGURUS, id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ─── PRNU / Ranting (mwcnu_ranting) ──────────────────────────────────────────
+
+export async function fetchRantingList(): Promise<RantingRecord[]> {
+  try {
+    const q = query(collection(db, COLL_RANTING), limit(50));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<RantingRecord, 'id'>),
+    }));
+    items.sort((a, b) => (a.urutan ?? 0) - (b.urutan ?? 0) || a.nama.localeCompare(b.nama));
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, COLL_RANTING);
+  }
+}
+
+export interface SaveRantingInput {
+  id?: string;
+  nama: string;
+  ketua: string;
+  status: string;
+  jadwal: string;
+  urutan: number;
+}
+
+export async function saveRantingItem(
+  input: SaveRantingInput,
+  authorUid: string
+): Promise<string> {
+  const urutan = Math.max(0, Math.min(999, Math.round(Number(input.urutan) || 0)));
+  const payload = {
+    nama: input.nama.trim().slice(0, 120),
+    ketua: input.ketua.trim().slice(0, 120),
+    status: input.status.trim().slice(0, 80),
+    jadwal: input.jadwal.trim().slice(0, 120),
+    urutan,
+  };
+
+  if (input.id) {
+    const path = `${COLL_RANTING}/${input.id}`;
+    try {
+      await updateDoc(doc(db, COLL_RANTING, input.id), {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+      return input.id;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  } else {
+    const newId = makeSafeDocId('ranting');
+    const path = `${COLL_RANTING}/${newId}`;
+    try {
+      await setDoc(doc(db, COLL_RANTING, newId), {
+        ...payload,
+        authorUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return newId;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+}
+
+export async function deleteRantingItem(id: string): Promise<void> {
+  const path = `${COLL_RANTING}/${id}`;
+  try {
+    await deleteDoc(doc(db, COLL_RANTING, id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ─── Program Kerja (mwcnu_program) ───────────────────────────────────────────
+
+export async function fetchProgramList(): Promise<ProgramRecord[]> {
+  try {
+    const q = query(collection(db, COLL_PROGRAM), limit(50));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => {
+      const data = d.data() as Omit<ProgramRecord, 'id'>;
+      return {
+        id: d.id,
+        ...data,
+        gambar: mapNewsImage(data.gambar),
+      };
+    });
+    items.sort((a, b) => (a.urutan ?? 0) - (b.urutan ?? 0) || a.nomor.localeCompare(b.nomor));
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, COLL_PROGRAM);
+  }
+}
+
+export interface SaveProgramInput {
+  id?: string;
+  kode: string;
+  nomor: string;
+  nama: string;
+  singkat: string;
+  deskripsi: string;
+  gambar: string;
+  sasaran: string;
+  kegiatan: ProgramKegiatanItem[];
+  urutan: number;
+}
+
+export async function saveProgramItem(
+  input: SaveProgramInput,
+  authorUid: string
+): Promise<string> {
+  const kode = makeSlug(input.kode || input.nama).slice(0, 40);
+  const gambar = input.gambar.trim();
+  if (!isValidImageUrl(gambar)) {
+    throw new Error('Gambar bidang program tidak valid.');
+  }
+  const poin = encodeProgramPoin(input.kegiatan);
+  if (poin.length === 0) {
+    throw new Error('Program kerja wajib memiliki minimal satu rincian kegiatan.');
+  }
+  const urutan = Math.max(0, Math.min(999, Math.round(Number(input.urutan) || 0)));
+
+  const payload = {
+    kode: kode.length >= 2 ? kode : `bidang-${Date.now()}`,
+    nomor: input.nomor.trim().slice(0, 6),
+    nama: input.nama.trim().slice(0, 140),
+    singkat: input.singkat.trim().slice(0, 220),
+    deskripsi: input.deskripsi.trim().slice(0, 700),
+    gambar,
+    sasaran: input.sasaran.trim().slice(0, 160),
+    poin,
+    urutan,
+  };
+
+  if (input.id) {
+    const path = `${COLL_PROGRAM}/${input.id}`;
+    try {
+      await updateDoc(doc(db, COLL_PROGRAM, input.id), {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+      return input.id;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  } else {
+    const newId = makeSafeDocId('program');
+    const path = `${COLL_PROGRAM}/${newId}`;
+    try {
+      await setDoc(doc(db, COLL_PROGRAM, newId), {
+        ...payload,
+        authorUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return newId;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+}
+
+export async function deleteProgramItem(id: string): Promise<void> {
+  const path = `${COLL_PROGRAM}/${id}`;
+  try {
+    await deleteDoc(doc(db, COLL_PROGRAM, id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ─── One-Time Directory Seed (Pengurus, PRNU & Program Kerja) ────────────────
+
+export async function seedOrgDirectoryDatabase(authorUid: string): Promise<{
+  pengurusAdded: number;
+  rantingAdded: number;
+  programAdded: number;
+}> {
+  const batch = writeBatch(db);
+  let pengurusAdded = 0;
+  let rantingAdded = 0;
+  let programAdded = 0;
+
+  try {
+    UNSUR_KEPENGURUSAN.forEach((unsur) => {
+      unsur.anggota.forEach((ang, idx) => {
+        const id = `seed-pengurus-${unsur.id}-${idx + 1}`;
+        batch.set(doc(db, COLL_PENGURUS, id), {
+          nama: ang.nama.slice(0, 120),
+          jabatan: ang.jabatan.slice(0, 100),
+          unsur: unsur.id,
+          keterangan: ang.keterangan.slice(0, 180),
+          foto: '',
+          urutan: idx + 1,
+          authorUid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        pengurusAdded += 1;
+      });
+    });
+
+    RANTING_LIST.forEach((r, idx) => {
+      const id = `seed-ranting-${idx + 1}`;
+      batch.set(doc(db, COLL_RANTING, id), {
+        nama: r.nama.slice(0, 120),
+        ketua: '',
+        status: r.status.slice(0, 80),
+        jadwal: r.jadwal.slice(0, 120),
+        urutan: idx + 1,
+        authorUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      rantingAdded += 1;
+    });
+
+    PROGRAM_KERJA.forEach((p, idx) => {
+      const id = `seed-program-${p.id}`;
+      batch.set(doc(db, COLL_PROGRAM, id), {
+        kode: makeSlug(p.id).slice(0, 40),
+        nomor: p.nomor.slice(0, 6),
+        nama: p.nama.slice(0, 140),
+        singkat: p.singkat.slice(0, 220),
+        deskripsi: p.deskripsi.slice(0, 700),
+        gambar: p.gambar,
+        sasaran: p.sasaran.slice(0, 160),
+        poin: encodeProgramPoin(p.kegiatan),
+        urutan: idx + 1,
+        authorUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      programAdded += 1;
+    });
+
+    await batch.commit();
+    return { pengurusAdded, rantingAdded, programAdded };
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${COLL_PENGURUS}|${COLL_RANTING}|${COLL_PROGRAM}`
+    );
   }
 }

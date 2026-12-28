@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Briefcase,
   Calendar,
   CheckCircle2,
   Database,
+  ExternalLink,
+  Eye,
   FileText,
   Inbox,
   Loader2,
   LogOut,
+  MapPinned,
   Newspaper,
   Pencil,
   Plus,
@@ -15,7 +19,9 @@ import {
   ShieldCheck,
   Star,
   Trash2,
+  Upload,
   UserPlus,
+  UserRound,
   Users,
   X,
 } from 'lucide-react';
@@ -31,13 +37,22 @@ import {
   AspirasiRecord,
   AspirasiStatus,
   NewsRecord,
+  PengurusRecord,
+  ProgramRecord,
+  RantingRecord,
   deleteAdminRecord,
   deleteAgendaItem,
   deleteAspirasiAdmin,
   deleteNewsArticle,
-  fetchAllNewsAdmin,
+  deletePengurusMember,
+  deleteProgramItem,
+  deleteRantingItem,
   fetchAgendaItems,
+  fetchAllNewsAdmin,
   fetchAspirasiAdmin,
+  fetchPengurusList,
+  fetchProgramList,
+  fetchRantingList,
   listAdmins,
   makeSlug,
   saveAgendaItem,
@@ -46,6 +61,7 @@ import {
   updateAspirasiAdmin,
   upsertAdminRecord,
 } from '../lib/mwcnuService';
+import { compressImageFileToDataUrl } from '../lib/imageUpload';
 import {
   AgendaItem,
   NEWS_COVER_PRESETS,
@@ -53,9 +69,10 @@ import {
   PageRoute,
   WartaItem,
 } from '../data/mwcnuData';
+import { AdminDirectoryTabs } from './AdminDirectoryTabs';
 import { MwcNuEmblem } from './MwcNuEmblem';
 
-type AdminTab = 'berita' | 'agenda' | 'aspirasi' | 'pengaturan';
+type AdminTab = 'berita' | 'agenda' | 'pengurus' | 'ranting' | 'program' | 'aspirasi' | 'pengaturan';
 
 interface AdminDashboardProps {
   navigate: (next: PageRoute) => void;
@@ -94,6 +111,10 @@ function parseFriendlyError(err: unknown): string {
   if (raw.includes('popup-blocked')) {
     return 'Browser memblokir jendela login Google. Izinkan pop-up untuk situs ini.';
   }
+  if (raw.includes('unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'domain ini';
+    return `Domain "${host}" belum didaftarkan di Authorized Domains Firebase Authentication. Tambahkan "${host}" di Firebase Console > Authentication > Settings > Authorized domains.`;
+  }
   try {
     const parsed = JSON.parse(raw) as { error?: string };
     if (parsed.error) return parsed.error;
@@ -122,6 +143,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
 
   const [newsList, setNewsList] = useState<NewsRecord[]>([]);
   const [agendaList, setAgendaList] = useState<AgendaRecord[]>([]);
+  const [pengurusList, setPengurusList] = useState<PengurusRecord[]>([]);
+  const [rantingList, setRantingList] = useState<RantingRecord[]>([]);
+  const [programList, setProgramList] = useState<ProgramRecord[]>([]);
   const [aspirasiList, setAspirasiList] = useState<AspirasiRecord[]>([]);
   const [adminList, setAdminList] = useState<AdminUserRecord[]>([]);
 
@@ -131,7 +155,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
 
   // Confirm delete modal
   const [confirmDelete, setConfirmDelete] = useState<{
-    type: 'berita' | 'agenda' | 'aspirasi' | 'admin';
+    type: 'berita' | 'agenda' | 'pengurus' | 'ranting' | 'program' | 'aspirasi' | 'admin';
     id: string;
     label: string;
   } | null>(null);
@@ -140,6 +164,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
   // News Editor state
   const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
   const [showNewsForm, setShowNewsForm] = useState(false);
+  const [newsEditorMode, setNewsEditorMode] = useState<'edit' | 'preview'>('edit');
+  const [newsUploading, setNewsUploading] = useState(false);
   const [newsSaving, setNewsSaving] = useState(false);
   const [nJudul, setNJudul] = useState('');
   const [nSlug, setNSlug] = useState('');
@@ -181,14 +207,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
     if (!isAdmin) return;
     setLoadingData(true);
     try {
-      const [nRes, aRes, aspRes] = await Promise.allSettled([
+      const [nRes, aRes, pRes, rRes, prRes, aspRes] = await Promise.allSettled([
         fetchAllNewsAdmin(),
         fetchAgendaItems(),
+        fetchPengurusList(),
+        fetchRantingList(),
+        fetchProgramList(),
         fetchAspirasiAdmin(),
       ]);
 
       if (nRes.status === 'fulfilled') setNewsList(nRes.value);
       if (aRes.status === 'fulfilled') setAgendaList(aRes.value);
+      if (pRes.status === 'fulfilled') setPengurusList(pRes.value);
+      if (rRes.status === 'fulfilled') setRantingList(rRes.value);
+      if (prRes.status === 'fulfilled') setProgramList(prRes.value);
       if (aspRes.status === 'fulfilled') {
         setAspirasiList(aspRes.value);
         const draftMap: Record<string, { status: AspirasiStatus; catatan: string }> = {};
@@ -252,6 +284,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
   // News handlers
   const openCreateNews = () => {
     setEditingNewsId(null);
+    setNewsEditorMode('edit');
     setNJudul('');
     setNSlug('');
     setNKategori('Kabar Organisasi');
@@ -267,6 +300,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
 
   const openEditNews = (item: NewsRecord) => {
     setEditingNewsId(item.id);
+    setNewsEditorMode('edit');
     setNJudul(item.judul);
     setNSlug(item.slug);
     setNKategori(item.kategori);
@@ -278,6 +312,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
     setNRingkasan(item.ringkasan);
     setNParagraf(item.isi.length > 0 ? [...item.isi] : ['']);
     setShowNewsForm(true);
+  };
+
+  const handleNewsPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setNewsUploading(true);
+    setBannerMsg(null);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, {
+        maxWidth: 960,
+        maxHeight: 720,
+        maxChars: 215000,
+      });
+      setNGambar(compressed);
+      setBannerMsg({
+        type: 'ok',
+        text: 'Foto berita berhasil diunggah dan dioptimalkan. Klik Simpan Publikasi untuk menyimpan.',
+      });
+    } catch (err) {
+      setBannerMsg({ type: 'err', text: parseFriendlyError(err) });
+    } finally {
+      setNewsUploading(false);
+    }
   };
 
   const handleSaveNews = async (e: React.FormEvent) => {
@@ -489,6 +547,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
         await deleteNewsArticle(confirmDelete.id);
       } else if (confirmDelete.type === 'agenda') {
         await deleteAgendaItem(confirmDelete.id);
+      } else if (confirmDelete.type === 'pengurus') {
+        await deletePengurusMember(confirmDelete.id);
+      } else if (confirmDelete.type === 'ranting') {
+        await deleteRantingItem(confirmDelete.id);
+      } else if (confirmDelete.type === 'program') {
+        await deleteProgramItem(confirmDelete.id);
       } else if (confirmDelete.type === 'aspirasi') {
         await deleteAspirasiAdmin(confirmDelete.id);
       } else if (confirmDelete.type === 'admin') {
@@ -623,6 +687,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
   const tabs: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'berita', label: 'Berita & Publikasi', icon: <Newspaper className="w-4 h-4" />, badge: newsList.length },
     { id: 'agenda', label: 'Agenda Kegiatan', icon: <Calendar className="w-4 h-4" />, badge: agendaList.length },
+    { id: 'pengurus', label: 'Pengurus & Foto', icon: <UserRound className="w-4 h-4" />, badge: pengurusList.length },
+    { id: 'ranting', label: 'PRNU (Ranting)', icon: <MapPinned className="w-4 h-4" />, badge: rantingList.length },
+    { id: 'program', label: 'Program Kerja', icon: <Briefcase className="w-4 h-4" />, badge: programList.length },
     { id: 'aspirasi', label: 'Aspirasi Masuk', icon: <Inbox className="w-4 h-4" />, badge: newAspirasiCount || undefined },
     { id: 'pengaturan', label: 'Admin & Database', icon: <Users className="w-4 h-4" /> },
   ];
@@ -815,21 +882,98 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
 
                 {showNewsForm ? (
                   <form onSubmit={handleSaveNews} className="space-y-5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <h3 className="m-0 text-[1.02rem] font-semibold text-[var(--super-deep)]">
                         {editingNewsId ? 'Edit Publikasi' : 'Tulis Berita / Publikasi Baru'}
                       </h3>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowNewsForm(false);
-                          setEditingNewsId(null);
-                        }}
-                        className="bg-transparent border-0 text-[0.84rem] font-semibold text-[var(--ink-soft)] hover:text-[var(--ink)] cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <X className="w-4 h-4" /> Batal
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex rounded-[4px] border border-[var(--line)] bg-[var(--surface)] p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setNewsEditorMode('edit')}
+                            className={`px-3 py-1 rounded-[3px] text-[0.78rem] font-semibold border-0 cursor-pointer transition-colors ${
+                              newsEditorMode === 'edit'
+                                ? 'bg-[var(--super-deep)] text-white'
+                                : 'bg-transparent text-[var(--ink-soft)]'
+                            }`}
+                          >
+                            Editor
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setNewsEditorMode('preview')}
+                            className={`px-3 py-1 rounded-[3px] text-[0.78rem] font-semibold border-0 cursor-pointer inline-flex items-center gap-1 transition-colors ${
+                              newsEditorMode === 'preview'
+                                ? 'bg-[var(--lantern)] text-white'
+                                : 'bg-transparent text-[var(--ink-soft)]'
+                            }`}
+                          >
+                            <Eye className="w-3.5 h-3.5" /> Pratinjau
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowNewsForm(false);
+                            setEditingNewsId(null);
+                          }}
+                          className="bg-transparent border-0 text-[0.84rem] font-semibold text-[var(--ink-soft)] hover:text-[var(--ink)] cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <X className="w-4 h-4" /> Batal
+                        </button>
+                      </div>
                     </div>
+
+                    {newsEditorMode === 'preview' ? (
+                      <div className="rounded-[6px] border border-[var(--line)] bg-white p-5 md:p-6 space-y-4">
+                        <div className="text-[0.74rem] font-mono text-[var(--ink-soft)] pb-3 border-b border-[var(--line)]">
+                          Pratinjau tautan: <span className="text-[var(--super-royal)]">#/warta/{nSlug || makeSlug(nJudul || 'publikasi-baru')}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-[0.8rem] text-[var(--ink-soft)]">
+                          <span className="font-semibold uppercase tracking-[0.12em] text-[var(--lantern)]">
+                            {nKategori}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{nTanggal || formatIndoToday()}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{nPenulis || 'Tim Media MWC NU Caringin'}</span>
+                        </div>
+                        <h3 className="m-0 font-[family-name:var(--font-serif)] text-[1.6rem] md:text-[1.95rem] font-normal leading-tight text-[var(--super-deep)]">
+                          {nJudul.trim() || 'Judul berita akan tampil di sini'}
+                        </h3>
+                        {nGambar && (
+                          <div className="rounded-[6px] overflow-hidden border border-[var(--line)] aspect-[16/9] bg-[var(--super-deep)]">
+                            <img
+                              src={nGambar}
+                              alt={nJudul || 'Pratinjau foto'}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        )}
+                        {nRingkasan.trim() && (
+                          <p className="m-0 text-[0.96rem] italic text-[var(--ink-soft)] border-l-2 border-[var(--lantern)] pl-3">
+                            {nRingkasan}
+                          </p>
+                        )}
+                        <div className="space-y-3 text-[0.98rem] leading-[1.75] text-[var(--ink)]">
+                          {nParagraf.filter((p) => p.trim()).length > 0 ? (
+                            nParagraf
+                              .filter((p) => p.trim())
+                              .map((p, idx) => (
+                                <p key={idx} className="m-0">
+                                  {p}
+                                </p>
+                              ))
+                          ) : (
+                            <p className="m-0 text-[var(--ink-soft)]">
+                              Isi paragraf berita belum ditulis.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="md:col-span-2">
@@ -925,12 +1069,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
                       </div>
                     </div>
 
-                    {/* Cover Image Selection */}
-                    <div>
-                      <label className="block text-[0.84rem] font-semibold text-[var(--ink)] mb-2">
-                        Foto Utama (Pilih Bawaan atau URL HTTPS)
-                      </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-3">
+                    {/* Cover Image Selection + Direct Device Upload */}
+                    <div className="p-4 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-[0.84rem] font-semibold text-[var(--ink)]">
+                          Foto Utama (Upload Perangkat, Pilih Bawaan, atau URL HTTPS)
+                        </label>
+                        <label className="px-3.5 py-1.5 rounded-[4px] bg-[var(--super-deep)] hover:bg-[var(--lantern)] text-white text-[0.8rem] font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+                          {newsUploading ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="w-3.5 h-3.5" />
+                          )}
+                          <span>{newsUploading ? 'Mengompresi...' : 'Upload Foto'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => void handleNewsPhotoUpload(e)}
+                            className="sr-only"
+                          />
+                        </label>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                         {NEWS_COVER_PRESETS.map((p) => {
                           const selected = nGambar === p.url;
                           return (
@@ -957,15 +1117,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
                           );
                         })}
                       </div>
-                      <input
-                        type="text"
-                        required
-                        maxLength={600}
-                        value={nGambar}
-                        onChange={(e) => setNGambar(e.target.value)}
-                        placeholder="https://... atau pilih foto bawaan di atas"
-                        className="w-full px-3.5 py-2 rounded-[4px] border border-[var(--line-strong)] text-[0.86rem] text-[var(--ink)] focus:outline-none focus:border-[var(--lantern-bright)]"
-                      />
+                      {nGambar && (
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          <img
+                            src={nGambar}
+                            alt="Pratinjau sampul berita"
+                            referrerPolicy="no-referrer"
+                            className="w-28 h-16 object-cover rounded-[4px] border border-[var(--line-strong)] bg-white shrink-0"
+                          />
+                          <div className="min-w-0 flex-1 text-[0.78rem] text-[var(--ink-soft)]">
+                            {nGambar.startsWith('data:image/') ? (
+                              <span className="text-[var(--lantern-deep)] font-medium">
+                                Foto berhasil diunggah dari perangkat ({Math.round(nGambar.length / 1024)} KB)
+                              </span>
+                            ) : (
+                              <input
+                                type="text"
+                                required
+                                maxLength={600}
+                                value={nGambar}
+                                onChange={(e) => setNGambar(e.target.value)}
+                                placeholder="https://... atau pilih foto bawaan di atas"
+                                className="w-full px-3 py-1.5 rounded-[4px] border border-[var(--line-strong)] bg-white text-[0.84rem] text-[var(--ink)] focus:outline-none focus:border-[var(--lantern-bright)]"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -1038,15 +1216,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
                       />
                       Tampilkan sebagai <strong>Sorotan Utama (Hero Slider)</strong> di halaman Beranda
                     </label>
+                      </>
+                    )}
 
                     <div className="pt-4 border-t border-[var(--line)] flex flex-wrap gap-3">
                       <button
                         type="submit"
-                        disabled={newsSaving}
+                        disabled={newsSaving || newsUploading}
                         className="px-5 py-2.5 rounded-[4px] bg-[var(--lantern)] hover:bg-[var(--lantern-deep)] text-white text-[0.9rem] font-semibold border-0 cursor-pointer inline-flex items-center gap-2 transition-colors disabled:opacity-60"
                       >
                         {newsSaving && <Loader2 className="w-4 h-4 animate-spin" />}
                         {editingNewsId ? 'Simpan Perubahan' : 'Simpan Publikasi'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewsEditorMode((m) => (m === 'edit' ? 'preview' : 'edit'))}
+                        className="px-4 py-2.5 rounded-[4px] bg-[var(--surface)] border border-[var(--line-strong)] text-[var(--super-deep)] text-[0.88rem] font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                      >
+                        <Eye className="w-4 h-4" />
+                        {newsEditorMode === 'edit' ? 'Pratinjau' : 'Kembali ke Editor'}
                       </button>
                       <button
                         type="button"
@@ -1117,6 +1305,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
+                          {item.status === 'published' && (
+                            <button
+                              type="button"
+                              onClick={() => navigate({ page: 'detail-warta', slug: item.slug })}
+                              aria-label={`Buka ${item.judul}`}
+                              title="Lihat halaman berita"
+                              className="p-2 rounded-[4px] border border-[var(--line)] bg-white hover:border-[var(--lantern)] text-[var(--lantern)] cursor-pointer transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => void handleQuickToggleStatus(item)}
@@ -1377,7 +1576,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
               </div>
             )}
 
-            {/* ─────────── TAB 3: ASPIRASI MASUK (PII ADMIN ONLY) ─────────── */}
+            {/* ─────────── TAB 3–5: PENGURUS, PRNU & PROGRAM ─────────── */}
+            {(tab === 'pengurus' || tab === 'ranting' || tab === 'program') && (
+              <AdminDirectoryTabs
+                activeTab={tab}
+                userUid={user.uid}
+                loadingData={loadingData}
+                pengurusList={pengurusList}
+                rantingList={rantingList}
+                programList={programList}
+                onRefresh={async () => {
+                  await Promise.all([loadAllAdminData(), refreshPublicContent()]);
+                }}
+                onBanner={setBannerMsg}
+                onRequestDelete={(target) => setConfirmDelete(target)}
+                parseError={parseFriendlyError}
+              />
+            )}
+
+            {/* ─────────── TAB 6: ASPIRASI MASUK (PII ADMIN ONLY) ─────────── */}
             {tab === 'aspirasi' && (
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[var(--line)]">
@@ -1527,7 +1744,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ navigate }) => {
                   <div>
                     <span className="text-[var(--ink-soft)]">Koleksi Aktif:</span>{' '}
                     <span className="font-mono text-[0.82rem] text-[var(--ink)]">
-                      admins · mwcnu_news · mwcnu_agenda · mwcnu_aspirasi
+                      admins · mwcnu_news · mwcnu_agenda · mwcnu_pengurus · mwcnu_ranting · mwcnu_program · mwcnu_aspirasi
                     </span>
                   </div>
                 </div>

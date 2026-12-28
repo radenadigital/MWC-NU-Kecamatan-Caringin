@@ -55,15 +55,20 @@ service cloud.firestore {
     function isValidImageRef(val) {
       return val is string
         && val.size() >= 1
-        && val.size() <= 600
+        && val.size() <= 240000
         && (
           val.matches('^https://.*')
           || val.matches('^/src/assets/images/[a-zA-Z0-9_\\-\\.]+$')
           || val.matches('^/assets/[a-zA-Z0-9_\\-\\.]+$')
+          || val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
         );
     }
 
-    // ─── Validation Blueprints (called on create & update; never read resource) ──
+    function isValidOptionalImageRef(val) {
+      return val is string && (val == '' || isValidImageRef(val));
+    }
+
+    // ─── Validation Blueprints ───────────────────────────────────────────────
     function isValidAdminUser(data) {
       return data.keys().hasAll(['uid', 'email', 'name', 'role', 'addedBy', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['uid', 'email', 'name', 'role', 'addedBy', 'createdAt', 'updatedAt'])
@@ -159,6 +164,84 @@ service cloud.firestore {
         && data.status in ['baru', 'diproses', 'selesai']
         && data.catatanAdmin is string
         && data.catatanAdmin.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPengurus(data) {
+      return data.keys().hasAll([
+          'nama', 'jabatan', 'unsur', 'keterangan', 'foto',
+          'urutan', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'nama', 'jabatan', 'unsur', 'keterangan', 'foto',
+          'urutan', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.nama, 2, 120)
+        && isValidString(data.jabatan, 2, 100)
+        && data.unsur in ['mustasyar', 'syuriyah', 'awan', 'tanfidziyah']
+        && data.keterangan is string
+        && data.keterangan.size() <= 180
+        && isValidOptionalImageRef(data.foto)
+        && data.urutan is int
+        && data.urutan >= 0
+        && data.urutan <= 999
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRanting(data) {
+      return data.keys().hasAll([
+          'nama', 'ketua', 'status', 'jadwal', 'urutan',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'nama', 'ketua', 'status', 'jadwal', 'urutan',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.nama, 2, 120)
+        && data.ketua is string
+        && data.ketua.size() <= 120
+        && isValidString(data.status, 2, 80)
+        && isValidString(data.jadwal, 2, 120)
+        && data.urutan is int
+        && data.urutan >= 0
+        && data.urutan <= 999
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProgram(data) {
+      return data.keys().hasAll([
+          'kode', 'nomor', 'nama', 'singkat', 'deskripsi',
+          'gambar', 'sasaran', 'poin', 'urutan',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'kode', 'nomor', 'nama', 'singkat', 'deskripsi',
+          'gambar', 'sasaran', 'poin', 'urutan',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.kode, 2, 40)
+        && data.kode.matches('^[a-z0-9\\-]+$')
+        && isValidString(data.nomor, 1, 6)
+        && isValidString(data.nama, 3, 140)
+        && isValidString(data.singkat, 3, 220)
+        && isValidString(data.deskripsi, 5, 700)
+        && isValidImageRef(data.gambar)
+        && isValidString(data.sasaran, 2, 160)
+        && data.poin is list
+        && data.poin.size() >= 1
+        && data.poin.size() <= 15
+        && data.poin[0] is string
+        && data.poin[0].size() >= 1
+        && data.poin[0].size() <= 600
+        && data.urutan is int
+        && data.urutan >= 0
+        && data.urutan <= 999
+        && isValidId(data.authorUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -260,6 +343,73 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'catatanAdmin', 'updatedAt']);
       allow delete: if isValidId(aspirasiId) && isAdmin();
+    }
+
+    // ─── /mwcnu_pengurus/{pengurusId} (Susunan Pengurus & Foto) ─────────────
+    match /mwcnu_pengurus/{pengurusId} {
+      allow get: if isValidId(pengurusId);
+      allow list: if true;
+      allow create: if isValidId(pengurusId)
+        && isAdmin()
+        && isValidPengurus(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(pengurusId)
+        && isAdmin()
+        && isValidPengurus(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nama', 'jabatan', 'unsur', 'keterangan', 'foto', 'urutan', 'updatedAt'
+        ]);
+      allow delete: if isValidId(pengurusId) && isAdmin();
+    }
+
+    // ─── /mwcnu_ranting/{rantingId} (Direktori 12 PRNU) ──────────────────────
+    match /mwcnu_ranting/{rantingId} {
+      allow get: if isValidId(rantingId);
+      allow list: if true;
+      allow create: if isValidId(rantingId)
+        && isAdmin()
+        && isValidRanting(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(rantingId)
+        && isAdmin()
+        && isValidRanting(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nama', 'ketua', 'status', 'jadwal', 'urutan', 'updatedAt'
+        ]);
+      allow delete: if isValidId(rantingId) && isAdmin();
+    }
+
+    // ─── /mwcnu_program/{programId} (Program Kerja 5 Bidang) ─────────────────
+    match /mwcnu_program/{programId} {
+      allow get: if isValidId(programId);
+      allow list: if true;
+      allow create: if isValidId(programId)
+        && isAdmin()
+        && isValidProgram(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(programId)
+        && isAdmin()
+        && isValidProgram(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'kode', 'nomor', 'nama', 'singkat', 'deskripsi',
+          'gambar', 'sasaran', 'poin', 'urutan', 'updatedAt'
+        ]);
+      allow delete: if isValidId(programId) && isAdmin();
     }
   }
 }
