@@ -1,0 +1,265 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Primitive Helpers ───────────────────────────────────────────────────
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'rocky.sastradjumena@gmail.com';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || (
+        isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'superadmin'
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrappedSuperAdmin() || (
+        isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidImageRef(val) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= 600
+        && (
+          val.matches('^https://.*')
+          || val.matches('^/src/assets/images/[a-zA-Z0-9_\\-\\.]+$')
+          || val.matches('^/assets/[a-zA-Z0-9_\\-\\.]+$')
+        );
+    }
+
+    // ─── Validation Blueprints (called on create & update; never read resource) ──
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'role', 'addedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidString(data.email, 5, 160)
+        && isValidString(data.name, 2, 120)
+        && data.role in ['superadmin', 'editor']
+        && isValidId(data.addedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNews(data) {
+      return data.keys().hasAll([
+          'slug', 'judul', 'kategori', 'tanggal', 'penulis',
+          'gambar', 'headline', 'ringkasan', 'isi', 'status',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slug', 'judul', 'kategori', 'tanggal', 'penulis',
+          'gambar', 'headline', 'ringkasan', 'isi', 'status',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.slug, 3, 140)
+        && data.slug.matches('^[a-z0-9\\-]+$')
+        && isValidString(data.judul, 5, 200)
+        && data.kategori in ['Kabar Organisasi', 'Dakwah & Kajian', 'Pendidikan', 'Sosial & Ekonomi']
+        && isValidString(data.tanggal, 4, 60)
+        && isValidString(data.penulis, 2, 100)
+        && isValidImageRef(data.gambar)
+        && data.headline is bool
+        && isValidString(data.ringkasan, 10, 500)
+        && data.isi is list
+        && data.isi.size() >= 1
+        && data.isi.size() <= 25
+        && data.isi[0] is string
+        && data.isi[0].size() >= 1
+        && data.isi[0].size() <= 4000
+        && data.status in ['published', 'draft']
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAgenda(data) {
+      return data.keys().hasAll([
+          'hari', 'bulanTahun', 'judul', 'kategori', 'waktu',
+          'lokasi', 'penyelenggara', 'deskripsi',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'hari', 'bulanTahun', 'judul', 'kategori', 'waktu',
+          'lokasi', 'penyelenggara', 'deskripsi',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.hari, 1, 4)
+        && isValidString(data.bulanTahun, 3, 24)
+        && isValidString(data.judul, 4, 180)
+        && data.kategori in ['Pengajian', 'Organisasi', 'Pendidikan', 'Sosial']
+        && isValidString(data.waktu, 3, 80)
+        && isValidString(data.lokasi, 3, 180)
+        && isValidString(data.penyelenggara, 2, 120)
+        && isValidString(data.deskripsi, 5, 600)
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAspirasi(data) {
+      return data.keys().hasAll([
+          'kodeTiket', 'nama', 'kontak', 'unsur', 'topik', 'pesan',
+          'status', 'catatanAdmin', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'kodeTiket', 'nama', 'kontak', 'unsur', 'topik', 'pesan',
+          'status', 'catatanAdmin', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.kodeTiket, 6, 40)
+        && data.kodeTiket.matches('^[A-Z0-9\\-]+$')
+        && isValidString(data.nama, 2, 120)
+        && isValidString(data.kontak, 5, 160)
+        && isValidString(data.unsur, 2, 100)
+        && data.topik in [
+          'Usulan Program & Kegiatan',
+          'Koordinasi Ranting (PRNU)',
+          'Lembaga & Badan Otonom',
+          'Kajian / Bahtsul Masail',
+          'Sosial & Koin NU (LAZISNU)',
+          'Pendidikan & Madrasah',
+          'Silaturahmi / Lainnya'
+        ]
+        && isValidString(data.pesan, 10, 2000)
+        && data.status in ['baru', 'diproses', 'selesai']
+        && data.catatanAdmin is string
+        && data.catatanAdmin.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ─── /admins/{uid} (Admin Roster — PII Protected) ────────────────────────
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (
+        request.auth.uid == uid || isSuperAdmin()
+      );
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(uid)
+        && isSuperAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().uid == uid
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isSuperAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'name', 'role', 'updatedAt']);
+      allow delete: if isValidId(uid)
+        && isSuperAdmin()
+        && uid != request.auth.uid;
+    }
+
+    // ─── /mwcnu_news/{newsId} (Berita & Publikasi Kegiatan) ──────────────────
+    match /mwcnu_news/{newsId} {
+      allow get: if isValidId(newsId) && (
+        existing().status == 'published' || isAdmin()
+      );
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isValidId(newsId)
+        && isAdmin()
+        && isValidNews(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(newsId)
+        && isAdmin()
+        && isValidNews(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'judul', 'kategori', 'tanggal', 'penulis',
+          'gambar', 'headline', 'ringkasan', 'isi', 'status', 'updatedAt'
+        ]);
+      allow delete: if isValidId(newsId) && isAdmin();
+    }
+
+    // ─── /mwcnu_agenda/{agendaId} (Agenda Kegiatan) ──────────────────────────
+    match /mwcnu_agenda/{agendaId} {
+      allow get: if isValidId(agendaId);
+      allow list: if true;
+      allow create: if isValidId(agendaId)
+        && isAdmin()
+        && isValidAgenda(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(agendaId)
+        && isAdmin()
+        && isValidAgenda(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'hari', 'bulanTahun', 'judul', 'kategori', 'waktu',
+          'lokasi', 'penyelenggara', 'deskripsi', 'updatedAt'
+        ]);
+      allow delete: if isValidId(agendaId) && isAdmin();
+    }
+
+    // ─── /mwcnu_aspirasi/{aspirasiId} (Aspirasi Jamaah — PII Strictly Private) ─
+    match /mwcnu_aspirasi/{aspirasiId} {
+      allow get: if isValidId(aspirasiId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(aspirasiId)
+        && isValidAspirasi(incoming())
+        && incoming().status == 'baru'
+        && incoming().catatanAdmin == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(aspirasiId)
+        && isAdmin()
+        && isValidAspirasi(incoming())
+        && incoming().kodeTiket == existing().kodeTiket
+        && incoming().nama == existing().nama
+        && incoming().kontak == existing().kontak
+        && incoming().unsur == existing().unsur
+        && incoming().topik == existing().topik
+        && incoming().pesan == existing().pesan
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'catatanAdmin', 'updatedAt']);
+      allow delete: if isValidId(aspirasiId) && isAdmin();
+    }
+  }
+}

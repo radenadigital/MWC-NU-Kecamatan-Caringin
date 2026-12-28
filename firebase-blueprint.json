@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registered administrator account authorized to manage MWC NU Caringin content and view aspirasi.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the administrator.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["superadmin", "editor"],
+          "description": "Access tier within the MWC NU Caringin admin panel."
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "UID of the superadmin who granted access.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin record was last updated."
+        }
+      },
+      "required": ["uid", "email", "name", "role", "addedBy", "createdAt", "updatedAt"]
+    },
+    "NewsArticle": {
+      "title": "NewsArticle",
+      "description": "News article or activity publication for MWC NU Caringin.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "URL-friendly unique slug.",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "judul": {
+          "type": "string",
+          "description": "Article title.",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "kategori": {
+          "type": "string",
+          "enum": ["Kabar Organisasi", "Dakwah & Kajian", "Pendidikan", "Sosial & Ekonomi"],
+          "description": "Publication category."
+        },
+        "tanggal": {
+          "type": "string",
+          "description": "Formatted publication date displayed to readers.",
+          "minLength": 4,
+          "maxLength": 60
+        },
+        "penulis": {
+          "type": "string",
+          "description": "Author or publishing unit name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "gambar": {
+          "type": "string",
+          "description": "Image path or HTTPS URL for the cover photo.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "headline": {
+          "type": "boolean",
+          "description": "Whether the article is featured in the homepage hero slider."
+        },
+        "ringkasan": {
+          "type": "string",
+          "description": "Short summary shown in listings and hero slides.",
+          "minLength": 10,
+          "maxLength": 500
+        },
+        "isi": {
+          "type": "array",
+          "description": "Ordered paragraphs of article body text (max 25 paragraphs)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["published", "draft"],
+          "description": "Visibility status of the publication."
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the creator.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "slug",
+        "judul",
+        "kategori",
+        "tanggal",
+        "penulis",
+        "gambar",
+        "headline",
+        "ringkasan",
+        "isi",
+        "status",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AgendaItem": {
+      "title": "AgendaItem",
+      "description": "Scheduled organizational activity or religious event of MWC NU Caringin.",
+      "type": "object",
+      "properties": {
+        "hari": {
+          "type": "string",
+          "description": "Day number displayed in calendar badge (e.g., 04).",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "bulanTahun": {
+          "type": "string",
+          "description": "Month and year label (e.g., JAN 2027).",
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "judul": {
+          "type": "string",
+          "description": "Event title.",
+          "minLength": 4,
+          "maxLength": 180
+        },
+        "kategori": {
+          "type": "string",
+          "enum": ["Pengajian", "Organisasi", "Pendidikan", "Sosial"],
+          "description": "Event category."
+        },
+        "waktu": {
+          "type": "string",
+          "description": "Time window (e.g., 08.30 – 11.30 WIB).",
+          "minLength": 3,
+          "maxLength": 80
+        },
+        "lokasi": {
+          "type": "string",
+          "description": "Venue address or name.",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "penyelenggara": {
+          "type": "string",
+          "description": "Organizing unit/banom/lembaga.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "deskripsi": {
+          "type": "string",
+          "description": "Short event description.",
+          "minLength": 5,
+          "maxLength": 600
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the creator.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "hari",
+        "bulanTahun",
+        "judul",
+        "kategori",
+        "waktu",
+        "lokasi",
+        "penyelenggara",
+        "deskripsi",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AspirasiMessage": {
+      "title": "AspirasiMessage",
+      "description": "Submitted jamaah/public inquiry or feedback containing PII; readable strictly by verified admins.",
+      "type": "object",
+      "properties": {
+        "kodeTiket": {
+          "type": "string",
+          "description": "Generated reference code (e.g., NU-CRG-2027-4821).",
+          "minLength": 6,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "nama": {
+          "type": "string",
+          "description": "Sender full name.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "kontak": {
+          "type": "string",
+          "description": "Sender phone/WhatsApp or email (PII).",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "unsur": {
+          "type": "string",
+          "description": "Sender affiliation or element.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "topik": {
+          "type": "string",
+          "enum": [
+            "Usulan Program & Kegiatan",
+            "Koordinasi Ranting (PRNU)",
+            "Lembaga & Badan Otonom",
+            "Kajian / Bahtsul Masail",
+            "Sosial & Koin NU (LAZISNU)",
+            "Pendidikan & Madrasah",
+            "Silaturahmi / Lainnya"
+          ],
+          "description": "Topic category."
+        },
+        "pesan": {
+          "type": "string",
+          "description": "Inquiry message content.",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["baru", "diproses", "selesai"],
+          "description": "Handling status managed exclusively by admins."
+        },
+        "catatanAdmin": {
+          "type": "string",
+          "description": "Optional internal note recorded by admin.",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "kodeTiket",
+        "nama",
+        "kontak",
+        "unsur",
+        "topik",
+        "pesan",
+        "status",
+        "catatanAdmin",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin accounts for MWC NU Caringin. Self-get allowed; list/write restricted to superadmin."
+    },
+    "/mwcnu_news/{newsId}": {
+      "schema": { "$ref": "#/entities/NewsArticle" },
+      "description": "Publicly readable published news and activity publications; drafts and all writes restricted to admins."
+    },
+    "/mwcnu_agenda/{agendaId}": {
+      "schema": { "$ref": "#/entities/AgendaItem" },
+      "description": "Publicly readable MWC NU Caringin agenda schedule; all writes restricted to admins."
+    },
+    "/mwcnu_aspirasi/{aspirasiId}": {
+      "schema": { "$ref": "#/entities/AspirasiMessage" },
+      "description": "Publicly submittable aspirasi inbox containing PII; strictly readable, updatable, and deletable by admins only."
+    }
+  }
+}

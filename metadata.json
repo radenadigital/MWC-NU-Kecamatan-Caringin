@@ -1,0 +1,8 @@
+{
+  "name": "Remix Portal Informasi Desa Ciherangpondok",
+  "description": "Portal resmi MWC NU Kecamatan Caringin, Kabupaten Bogor. Menyajikan informasi kepengurusan, program kerja, lembaga dan banom, jadwal pengajian, warta kegiatan, serta layanan aspirasi jamaah.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
