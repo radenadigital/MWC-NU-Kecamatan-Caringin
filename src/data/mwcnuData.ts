@@ -1,8 +1,8 @@
-export const IMG_HERO_PENGAJIAN = '/src/assets/images/mwcnu_hero_pengajian_1798428835356.jpg';
-export const IMG_HERO_MUSYAWARAH = '/src/assets/images/mwcnu_hero_musyawarah_1798428835442.jpg';
-export const IMG_KAJIAN_KITAB = '/src/assets/images/mwcnu_kajian_kitab_1798428836670.jpg';
-export const IMG_PENDIDIKAN_MADRASAH = '/src/assets/images/mwcnu_pendidikan_madrasah_1798428834155.jpg';
-export const IMG_SOSIAL_BAKSOS = '/src/assets/images/mwcnu_sosial_baksos_1798428838379.jpg';
+export const IMG_HERO_PENGAJIAN = '/src/assets/images/mwcnu_pengajian_seragam_1798431220094.jpg';
+export const IMG_HERO_MUSYAWARAH = '/src/assets/images/mwcnu_musyawarah_seragam_1798431221576.jpg';
+export const IMG_KAJIAN_KITAB = '/src/assets/images/mwcnu_kajian_seragam_1798431224435.jpg';
+export const IMG_PENDIDIKAN_MADRASAH = '/src/assets/images/mwcnu_madrasah_seragam_1798431224408.jpg';
+export const IMG_SOSIAL_BAKSOS = '/src/assets/images/mwcnu_baksos_seragam_1798431225494.jpg';
 
 export const NEWS_COVER_PRESETS = [
   { label: 'Pengajian Akbar & Turba', url: IMG_HERO_PENGAJIAN },

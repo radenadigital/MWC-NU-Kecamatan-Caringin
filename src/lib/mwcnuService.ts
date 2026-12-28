@@ -22,9 +22,26 @@ import {
 import {
   AGENDA_LIST,
   AgendaItem,
+  IMG_HERO_MUSYAWARAH,
+  IMG_HERO_PENGAJIAN,
+  IMG_KAJIAN_KITAB,
+  IMG_PENDIDIKAN_MADRASAH,
+  IMG_SOSIAL_BAKSOS,
   WARTA_LIST,
   WartaItem,
 } from '../data/mwcnuData';
+
+const LEGACY_IMAGE_MAP: Record<string, string> = {
+  '/src/assets/images/mwcnu_hero_pengajian_1798428835356.jpg': IMG_HERO_PENGAJIAN,
+  '/src/assets/images/mwcnu_hero_musyawarah_1798428835442.jpg': IMG_HERO_MUSYAWARAH,
+  '/src/assets/images/mwcnu_kajian_kitab_1798428836670.jpg': IMG_KAJIAN_KITAB,
+  '/src/assets/images/mwcnu_pendidikan_madrasah_1798428834155.jpg': IMG_PENDIDIKAN_MADRASAH,
+  '/src/assets/images/mwcnu_sosial_baksos_1798428838379.jpg': IMG_SOSIAL_BAKSOS,
+};
+
+function mapNewsImage(gambar: string): string {
+  return LEGACY_IMAGE_MAP[gambar] || gambar;
+}
 
 export const COLL_ADMINS = 'admins';
 export const COLL_NEWS = 'mwcnu_news';
@@ -190,10 +207,14 @@ export async function fetchPublishedNews(): Promise<NewsRecord[]> {
       limit(30)
     );
     const snap = await getDocs(q);
-    const items = snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<NewsRecord, 'id'>),
-    }));
+    const items = snap.docs.map((d) => {
+      const data = d.data() as Omit<NewsRecord, 'id'>;
+      return {
+        id: d.id,
+        ...data,
+        gambar: mapNewsImage(data.gambar),
+      };
+    });
     items.sort((a, b) => {
       const ta = a.createdAt?.toMillis?.() ?? 0;
       const tb = b.createdAt?.toMillis?.() ?? 0;
@@ -209,10 +230,14 @@ export async function fetchAllNewsAdmin(): Promise<NewsRecord[]> {
   try {
     const q = query(collection(db, COLL_NEWS), limit(50));
     const snap = await getDocs(q);
-    const items = snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<NewsRecord, 'id'>),
-    }));
+    const items = snap.docs.map((d) => {
+      const data = d.data() as Omit<NewsRecord, 'id'>;
+      return {
+        id: d.id,
+        ...data,
+        gambar: mapNewsImage(data.gambar),
+      };
+    });
     items.sort((a, b) => {
       const ta = a.updatedAt?.toMillis?.() ?? a.createdAt?.toMillis?.() ?? 0;
       const tb = b.updatedAt?.toMillis?.() ?? b.createdAt?.toMillis?.() ?? 0;
